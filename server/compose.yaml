@@ -1,0 +1,53 @@
+name: diet-assistant
+
+services:
+  app:
+    build: .
+    image: diet-assistant:local
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://diet:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/diet
+      HOST: 0.0.0.0
+      PORT: 4320
+    ports:
+      - '127.0.0.1:4320:4320'
+    volumes:
+      # Only for importing the SQLite data of the first version (src/import-sqlite.ts).
+      - diet-data:/data:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [default, backend]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+
+  # Local Postgres for a personal install. A public install points DATABASE_URL at Supabase and drops this service.
+  db:
+    image: postgres:17.6-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: diet
+      POSTGRES_DB: diet
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U diet -d diet']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 512m
+
+networks:
+  backend:
+    internal: true
+
+volumes:
+  diet-data:
+  pg-data:

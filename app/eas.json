@@ -1,0 +1,24 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://zidpaylycuakfxjmzdwh.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable_nnmtt-9HaEscpnp91DS5Wg_1_QuCq0X"
+      }
+    },
+    "production": {
+      "autoIncrement": true,
+      "android": { "buildType": "app-bundle" },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://zidpaylycuakfxjmzdwh.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable_nnmtt-9HaEscpnp91DS5Wg_1_QuCq0X"
+      }
+    }
+  }
+}

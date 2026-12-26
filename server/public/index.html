@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diario colesterolo</title>
+<style>
+  :root { --bg: #f7f6f2; --card: #ffffff; --text: #1d1d1b; --muted: #6b6a65; --line: #e4e2db; --accent: #2f7d5b; --warn: #b5532a; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #151614; --card: #1f201d; --text: #ecebe6; --muted: #a3a29b; --line: #33342f; --accent: #6cc79c; --warn: #f0936a; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .stat { flex: 1 1 140px; }
+  .stat b { display: block; font-size: 20px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  pre { white-space: pre-wrap; font: inherit; margin: 0; }
+  ul { margin: 0; padding-left: 18px; }
+  li { margin-bottom: 6px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 500; }
+  button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 6px 12px; cursor: pointer; }
+  button.ok { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+  .bar span { display: block; height: 100%; background: var(--accent); }
+  .bar.over span { background: var(--warn); }
+  a { color: var(--accent); overflow-wrap: anywhere; }
+  .tag { font-size: 12px; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
+  .table-wrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Diario colesterolo</h1>
+  <p class="sub">Piano, esami, pasti e fonti raccolti dall'assistente. Per parlare con lui usa l'app.</p>
+
+  <section class="row">
+    <div class="stat"><span class="muted">Ultimo LDL</span><b id="ldl">–</b><span class="muted" id="ldl-date"></span></div>
+    <div class="stat"><span class="muted">Check-in</span><b id="checkins">–</b></div>
+    <div class="stat"><span class="muted">Spesa del mese</span><b id="cost">–</b><div class="bar" id="cost-bar"><span></span></div></div>
+  </section>
+
+  <section id="proposals-section" hidden><h2>Proposte da approvare</h2><div id="proposals"></div></section>
+  <section><h2>Piano attuale</h2><div id="plan" class="muted">Nessun piano salvato.</div></section>
+  <section><h2>Esami</h2><div class="table-wrap"><table id="labs"></table></div></section>
+  <section><h2>Pasti (ultimi 14 giorni)</h2><div id="meals" class="muted">Nessun pasto registrato.</div></section>
+  <section><h2>Fonti raccolte</h2><div id="evidence" class="muted">Nessuna fonte ancora.</div></section>
+  <section><h2>Cosa ricorda di te</h2><div id="facts" class="muted">Niente di salvato.</div></section>
+</main>
+<script>
+const MEAL = { breakfast: 'Colazione', lunch: 'Pranzo', dinner: 'Cena', snack: 'Spuntino' };
+const VERDICT = { changes_plan: 'cambia il piano', supports_current: 'conferma', watch: 'da seguire' };
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const link = (href, text) => { const a = el('a', text); if (/^https:\/\//.test(href)) { a.href = href; a.rel = 'noopener noreferrer'; a.target = '_blank'; } return a; };
+const fill = (id, nodes) => { const box = document.getElementById(id); if (!nodes.length) return; box.className = ''; box.replaceChildren(...nodes); };
+
+async function load() {
+  const res = await fetch('/api/summary');
+  if (!res.ok) { document.querySelector('main').replaceChildren(el('p', 'Accesso scaduto: riapri il link con il token.')); return; }
+  const d = await res.json();
+
+  const lab = d.labs.find((l) => l.ldl != null);
+  document.getElementById('ldl').textContent = lab ? `${lab.ldl} ${lab.unit}` : '–';
+  document.getElementById('ldl-date').textContent = lab ? lab.taken_on : '';
+  document.getElementById('checkins').textContent = d.checkins ? d.checkins.replaceAll(',', ' · ') : 'nessuno';
+  document.getElementById('cost').textContent = `${d.cost.month.toFixed(2)} / ${d.cost.limit} $`;
+  const pct = Math.min(100, (d.cost.month / d.cost.limit) * 100);
+  document.querySelector('#cost-bar span').style.width = `${pct}%`;
+  document.getElementById('cost-bar').classList.toggle('over', pct >= 80);
+
+  document.getElementById('proposals-section').hidden = !d.proposals.length;
+  fill('proposals', d.proposals.map((p) => {
+    const box = el('div');
+    box.append(el('p', `#${p.id} ${p.summary}`), el('p', p.rationale, 'muted'));
+    const ul = el('ul'); p.sources.forEach((s) => { const li = el('li'); li.append(link(s, s)); ul.append(li); }); box.append(ul);
+    const row = el('div', null, 'row');
+    for (const [action, label, cls] of [['approve', 'Approva', 'ok'], ['reject', 'Rifiuta', '']]) {
+      const b = el('button', label, cls);
+      b.onclick = async () => { b.disabled = true; b.textContent = '…'; const r = await fetch(`/api/proposals/${p.id}/${action}`, { method: 'POST' }); alert((await r.json()).message); load(); };
+      row.append(b);
+    }
+    box.append(row);
+    return box;
+  }));
+
+  if (d.plan) fill('plan', [el('p', `${d.plan.title} · ${d.plan.created_at}`, 'muted'), el('pre', d.plan.content)]);
+
+  const labs = document.getElementById('labs');
+  labs.replaceChildren();
+  const head = el('tr'); ['Data', 'LDL', 'HDL', 'Totale', 'Trigliceridi', 'Unità'].forEach((h) => head.append(el('th', h))); labs.append(head);
+  if (!d.labs.length) { const tr = el('tr'); const td = el('td', 'Nessun esame salvato.', 'muted'); td.colSpan = 6; tr.append(td); labs.append(tr); }
+  d.labs.forEach((l) => { const tr = el('tr'); [l.taken_on, l.ldl, l.hdl, l.total, l.triglycerides, l.unit].forEach((v) => tr.append(el('td', v ?? '–'))); labs.append(tr); });
+
+  fill('meals', [...d.meals].reverse().map((m) => {
+    const p = el('p');
+    p.append(el('span', `${m.eaten_at} · ${MEAL[m.meal] ?? m.meal}: `, 'muted'));
+    p.append(el('span', m.items.map((i) => `${i.food}${i.quantity ? ` (${i.quantity}${i.estimated ? ', stima' : ''})` : ''}`).join(', ')));
+    return p;
+  }));
+
+  fill('evidence', d.evidence.map((e) => {
+    const p = el('p');
+    p.append(link(e.url, e.title), el('br'), el('span', `${e.study_type}${e.published ? ` · ${e.published}` : ''}${e.ldl_effect ? ` · ${e.ldl_effect}` : ''} `, 'muted'), el('span', VERDICT[e.verdict] ?? e.verdict, 'tag'));
+    return p;
+  }));
+
+  fill('facts', [(() => { const ul = el('ul'); d.facts.forEach((f) => ul.append(el('li', f.fact))); return ul; })()].filter(() => d.facts.length));
+}
+load();
+</script>
+</body>
+</html>
